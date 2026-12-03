@@ -215,6 +215,25 @@ class NotificationServiceTest {
     }
 
     @Test
+    void stopsRemindersWhenReturnIsRequested() {
+        when(mailSenderProvider.getIfAvailable()).thenReturn(javaMailSender);
+        LocalDate today = LocalDate.of(2026, 12, 12);
+        Borrowing returnRequested = buildBorrowing(
+                18L, "rahul@student.com", today.minusDays(15), today.minusDays(1), null, BorrowingStatus.RETURN_REQUESTED
+        );
+        returnRequested.setReturnRequestDate(today);
+        when(borrowingRepository.findDueSoonBorrowings(today, today.plusDays(5))).thenReturn(List.of());
+        when(borrowingRepository.findDueTodayBorrowings(today)).thenReturn(List.of());
+        when(borrowingRepository.findOverdueBorrowings(today)).thenReturn(List.of(returnRequested));
+
+        NotificationRunResponse response = createService("smtp.gmail.com").processDueAndOverdueNotifications(today);
+
+        assertEquals(0, response.overdueNoticesSent());
+        assertEquals(1, response.skippedCount());
+        verify(javaMailSender, never()).send(any(SimpleMailMessage.class));
+    }
+
+    @Test
     void handlesMissingOrInvalidEmailSafelyByLoggingSkippedOutcome() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(javaMailSender);
         LocalDate today = LocalDate.of(2026, 12, 12);

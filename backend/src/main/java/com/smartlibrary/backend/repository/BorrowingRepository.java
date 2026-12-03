@@ -21,19 +21,27 @@ public interface BorrowingRepository extends JpaRepository<Borrowing, Long> {
     @Query("SELECT br FROM Borrowing br WHERE br.id = :id")
     Optional<Borrowing> findByIdForUpdate(@Param("id") Long id);
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("SELECT br FROM Borrowing br WHERE br.id = :id")
     Optional<Borrowing> findWithDetailsById(@Param("id") Long id);
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("SELECT br FROM Borrowing br ORDER BY br.id DESC")
     List<Borrowing> findAllWithDetails();
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("SELECT br FROM Borrowing br WHERE br.student.id = :studentId ORDER BY br.id DESC")
     List<Borrowing> findByStudentIdWithDetails(@Param("studentId") Long studentId);
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
+    @Query("""
+            SELECT br FROM Borrowing br
+            WHERE br.status = com.smartlibrary.backend.entity.BorrowingStatus.RETURN_REQUESTED
+            ORDER BY br.returnRequestDate ASC, br.id ASC
+            """)
+    List<Borrowing> findReturnRequestedBorrowings();
+
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("""
             SELECT br FROM Borrowing br
             WHERE br.returnDate IS NULL
@@ -43,7 +51,7 @@ public interface BorrowingRepository extends JpaRepository<Borrowing, Long> {
             """)
     List<Borrowing> findOverdueBorrowings(@Param("today") LocalDate today);
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("""
             SELECT br FROM Borrowing br
             WHERE br.returnDate IS NULL
@@ -57,7 +65,7 @@ public interface BorrowingRepository extends JpaRepository<Borrowing, Long> {
             @Param("reminderEndDate") LocalDate reminderEndDate
     );
 
-    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy", "returnApprovedBy"})
     @Query("""
             SELECT br FROM Borrowing br
             WHERE br.returnDate IS NULL

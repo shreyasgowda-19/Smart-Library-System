@@ -189,6 +189,8 @@ export const borrowingsApi = {
     apiRequest<BorrowingResponse[]>("/api/borrowings", { authHeader }),
   getOverdue: (authHeader: string) =>
     apiRequest<BorrowingResponse[]>("/api/borrowings/overdue", { authHeader }),
+  getReturnRequests: (authHeader: string) =>
+    apiRequest<BorrowingResponse[]>("/api/borrowings/return-requests", { authHeader }),
   getByStudent: (authHeader: string, studentId: number) =>
     apiRequest<BorrowingResponse[]>(`/api/borrowings/student/${studentId}`, { authHeader }),
   getById: (authHeader: string, id: number) =>
@@ -201,6 +203,16 @@ export const borrowingsApi = {
     }),
   returnBook: (authHeader: string, id: number) =>
     apiRequest<BorrowingResponse>(`/api/borrowings/${id}/return`, {
+      method: "POST",
+      authHeader,
+    }),
+  requestReturn: (authHeader: string, id: number) =>
+    apiRequest<BorrowingResponse>(`/api/borrowings/${id}/request-return`, {
+      method: "POST",
+      authHeader,
+    }),
+  approveReturn: (authHeader: string, id: number) =>
+    apiRequest<BorrowingResponse>(`/api/borrowings/${id}/approve-return`, {
       method: "POST",
       authHeader,
     }),

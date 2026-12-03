@@ -7,6 +7,7 @@ import com.smartlibrary.backend.entity.BorrowingStatus;
 import com.smartlibrary.backend.exception.BookUnavailableException;
 import com.smartlibrary.backend.exception.BorrowingAlreadyReturnedException;
 import com.smartlibrary.backend.exception.GlobalExceptionHandler;
+import com.smartlibrary.backend.exception.InvalidBorrowingOperationException;
 import com.smartlibrary.backend.exception.ResourceNotFoundException;
 import com.smartlibrary.backend.security.SecurityConfig;
 import com.smartlibrary.backend.service.BorrowingService;
@@ -115,6 +116,78 @@ class BorrowingControllerTest {
         mockMvc.perform(post("/api/borrowings/100/return"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    @WithMockUser(username = "student@library.org", roles = "STUDENT")
+    void requestReturnAsStudentReturnsOk() throws Exception {
+        BorrowingResponse response = sampleBorrowing(100L, BorrowingStatus.RETURN_REQUESTED, null);
+        when(borrowingService.requestReturn(100L, "student@library.org")).thenReturn(response);
+
+        mockMvc.perform(post("/api/borrowings/100/request-return"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETURN_REQUESTED"));
+    }
+
+    @Test
+    @WithMockUser(username = "librarian@library.org", roles = "LIBRARIAN")
+    void requestReturnAsLibrarianReturnsForbidden() throws Exception {
+        mockMvc.perform(post("/api/borrowings/100/request-return"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@library.org", roles = "ADMIN")
+    void approveReturnAsAdminReturnsOk() throws Exception {
+        BorrowingResponse response = sampleBorrowing(100L, BorrowingStatus.RETURNED, LocalDate.now());
+        when(borrowingService.approveReturn(100L, "admin@library.org")).thenReturn(response);
+
+        mockMvc.perform(post("/api/borrowings/100/approve-return"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETURNED"));
+    }
+
+    @Test
+    @WithMockUser(username = "librarian@library.org", roles = "LIBRARIAN")
+    void approveReturnAsLibrarianReturnsForbidden() throws Exception {
+        mockMvc.perform(post("/api/borrowings/100/approve-return"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "student@library.org", roles = "STUDENT")
+    void approveReturnAsStudentReturnsForbidden() throws Exception {
+        mockMvc.perform(post("/api/borrowings/100/approve-return"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@library.org", roles = "ADMIN")
+    void approveReturnWithUnpaidFineReturnsBadRequest() throws Exception {
+        when(borrowingService.approveReturn(100L, "admin@library.org"))
+                .thenThrow(new InvalidBorrowingOperationException("Overdue fine of ₹15.00 must be marked PAID before approving return"));
+
+        mockMvc.perform(post("/api/borrowings/100/approve-return"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @WithMockUser(username = "librarian@library.org", roles = "LIBRARIAN")
+    void getReturnRequestsAsLibrarianReturnsOk() throws Exception {
+        when(borrowingService.getReturnRequests())
+                .thenReturn(List.of(sampleBorrowing(100L, BorrowingStatus.RETURN_REQUESTED, null)));
+
+        mockMvc.perform(get("/api/borrowings/return-requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("RETURN_REQUESTED"));
+    }
+
+    @Test
+    @WithMockUser(username = "student@library.org", roles = "STUDENT")
+    void getReturnRequestsAsStudentReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/borrowings/return-requests"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

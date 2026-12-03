@@ -211,6 +211,7 @@ function LibrarianDashboardContent() {
               overdueBorrowings={overdueBorrowings}
               books={books}
               students={students}
+              canApproveReturns={false}
               onDataChanged={loadAll}
             />
           )}

@@ -305,6 +305,7 @@ function AdminDashboardContent() {
               overdueBorrowings={overdueBorrowings}
               books={books}
               students={students}
+              canApproveReturns={true}
               onDataChanged={loadAll}
             />
           )}

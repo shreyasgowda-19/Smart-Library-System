@@ -26,12 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Business service handling transactional book issuing, returns, and borrowing queries.
+ * Business service handling transactional book issuing, return requests, approvals, direct returns, and queries.
  */
 @Service
 public class BorrowingService {
@@ -43,13 +45,21 @@ public class BorrowingService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final BigDecimal dailyFineRate;
+    private final ZoneId calculationZone;
 
     public BorrowingService(
             BorrowingRepository borrowingRepository,
             BookRepository bookRepository,
             UserRepository userRepository
     ) {
-        this(borrowingRepository, bookRepository, userRepository, null, FineCalculator.DEFAULT_DAILY_RATE);
+        this(
+                borrowingRepository,
+                bookRepository,
+                userRepository,
+                null,
+                FineCalculator.DEFAULT_DAILY_RATE,
+                NotificationService.DEFAULT_TIMEZONE
+        );
     }
 
     @Autowired
@@ -58,13 +68,15 @@ public class BorrowingService {
             BookRepository bookRepository,
             UserRepository userRepository,
             ApplicationEventPublisher eventPublisher,
-            @Value("${app.fines.daily-rate:5.00}") BigDecimal dailyFineRate
+            @Value("${app.fines.daily-rate:5.00}") BigDecimal dailyFineRate,
+            @Value("${app.notifications.timezone:Asia/Kolkata}") String timezone
     ) {
         this.borrowingRepository = borrowingRepository;
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
         this.eventPublisher = eventPublisher;
         this.dailyFineRate = FineCalculator.normalizeDailyRate(dailyFineRate);
+        this.calculationZone = resolveZone(timezone);
     }
 
     @Transactional
@@ -84,7 +96,7 @@ public class BorrowingService {
             throw new BookUnavailableException("No available copies remaining for book: " + book.getTitle());
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         LocalDate dueDate = (request.dueDate() != null)
                 ? request.dueDate()
                 : today.plusDays(DEFAULT_BORROWING_DAYS);
@@ -109,7 +121,60 @@ public class BorrowingService {
         if (eventPublisher != null) {
             eventPublisher.publishEvent(new BookIssuedEvent(saved.getId()));
         }
-        return BorrowingResponse.from(saved, today);
+        return BorrowingResponse.from(saved, today, dailyFineRate);
+    }
+
+    @Transactional
+    public BorrowingResponse requestReturn(Long borrowingId, String studentEmail) {
+        User requester = findUserByEmailOrThrow(studentEmail);
+        if (requester.getRole() != UserRole.STUDENT) {
+            throw new AccessDeniedException("Only STUDENT accounts can submit return requests");
+        }
+
+        Borrowing borrowing = borrowingRepository.findByIdForUpdate(borrowingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Borrowing record not found with id: " + borrowingId));
+
+        if (!borrowing.getStudent().getId().equals(requester.getId())) {
+            throw new AccessDeniedException("Students can only submit return requests for their own borrowing records");
+        }
+
+        if (borrowing.getStatus() == BorrowingStatus.RETURNED || borrowing.getReturnDate() != null) {
+            throw new BorrowingAlreadyReturnedException("Borrowing record " + borrowingId + " has already been returned");
+        }
+        if (borrowing.getStatus() == BorrowingStatus.RETURN_REQUESTED || borrowing.getReturnRequestDate() != null) {
+            throw new InvalidBorrowingOperationException(
+                    "Return request has already been submitted for borrowing record " + borrowingId);
+        }
+
+        LocalDate requestDate = currentDate();
+        borrowing.setStatus(BorrowingStatus.RETURN_REQUESTED);
+        borrowing.setReturnRequestDate(requestDate);
+        borrowing.setReturnRequestedAt(Instant.now());
+        FineCalculator.applyFineIfNeeded(borrowing, requestDate, dailyFineRate);
+
+        Borrowing saved = borrowingRepository.save(borrowing);
+        return BorrowingResponse.from(saved, requestDate, dailyFineRate);
+    }
+
+    @Transactional
+    public BorrowingResponse approveReturn(Long borrowingId, String adminEmail) {
+        User admin = findUserByEmailOrThrow(adminEmail);
+        if (admin.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException("Only ADMIN accounts can approve return requests");
+        }
+
+        Borrowing borrowing = borrowingRepository.findByIdForUpdate(borrowingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Borrowing record not found with id: " + borrowingId));
+
+        if (borrowing.getStatus() == BorrowingStatus.RETURNED || borrowing.getReturnDate() != null) {
+            throw new BorrowingAlreadyReturnedException("Borrowing record " + borrowingId + " has already been returned");
+        }
+        if (borrowing.getStatus() != BorrowingStatus.RETURN_REQUESTED || borrowing.getReturnRequestDate() == null) {
+            throw new InvalidBorrowingOperationException(
+                    "Borrowing record " + borrowingId + " does not have a pending return request");
+        }
+
+        return finalizeReturn(borrowing, borrowing.getReturnRequestDate(), admin);
     }
 
     @Transactional
@@ -120,6 +185,28 @@ public class BorrowingService {
         if (borrowing.getStatus() == BorrowingStatus.RETURNED || borrowing.getReturnDate() != null) {
             throw new BorrowingAlreadyReturnedException("Borrowing record " + borrowingId + " has already been returned");
         }
+        if (borrowing.getStatus() == BorrowingStatus.RETURN_REQUESTED || borrowing.getReturnRequestDate() != null) {
+            throw new InvalidBorrowingOperationException(
+                    "Borrowing record " + borrowingId + " has a pending student return request and must be approved by an ADMIN");
+        }
+
+        return finalizeReturn(borrowing, currentDate(), null);
+    }
+
+    private BorrowingResponse finalizeReturn(Borrowing borrowing, LocalDate effectiveReturnDate, User approvedBy) {
+        FineCalculator.applyFineIfNeeded(borrowing, effectiveReturnDate, dailyFineRate);
+
+        boolean hasUnpaidFine = borrowing.getFinePaymentStatus() == FinePaymentStatus.UNPAID
+                || (borrowing.getFineAmount() != null
+                && borrowing.getFineAmount().compareTo(BigDecimal.ZERO) > 0
+                && borrowing.getFinePaymentStatus() != FinePaymentStatus.PAID);
+        if (hasUnpaidFine) {
+            BigDecimal amount = borrowing.getFineAmount() != null
+                    ? borrowing.getFineAmount().setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            throw new InvalidBorrowingOperationException(
+                    "Overdue fine of ₹" + amount + " must be marked PAID before finalizing return");
+        }
 
         Book book = bookRepository.findByIdForUpdate(borrowing.getBook().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + borrowing.getBook().getId()));
@@ -128,25 +215,39 @@ public class BorrowingService {
             throw new InvalidBorrowingOperationException("Available copies cannot exceed total copies for book: " + book.getTitle());
         }
 
-        LocalDate today = LocalDate.now();
         book.setAvailableCopies(book.getAvailableCopies() + 1);
         bookRepository.save(book);
 
-        borrowing.setReturnDate(today);
+        borrowing.setReturnDate(effectiveReturnDate);
         borrowing.setStatus(BorrowingStatus.RETURNED);
-        FineCalculator.applyFineIfNeeded(borrowing, today, dailyFineRate);
+        if (approvedBy != null) {
+            borrowing.setReturnApprovedAt(Instant.now());
+            borrowing.setReturnApprovedBy(approvedBy);
+        }
+        if (borrowing.getFineCalculatedAt() == null) {
+            borrowing.setFineCalculatedAt(Instant.now());
+        }
+
         Borrowing saved = borrowingRepository.save(borrowing);
         if (eventPublisher != null) {
             eventPublisher.publishEvent(new BookReturnedEvent(saved.getId()));
         }
-        return BorrowingResponse.from(saved, today);
+        return BorrowingResponse.from(saved, currentDate(), dailyFineRate);
     }
 
     @Transactional(readOnly = true)
     public List<BorrowingResponse> getAllBorrowings() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         return borrowingRepository.findAllWithDetails().stream()
-                .map(borrowing -> BorrowingResponse.from(borrowing, today))
+                .map(borrowing -> BorrowingResponse.from(borrowing, today, dailyFineRate))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BorrowingResponse> getReturnRequests() {
+        LocalDate today = currentDate();
+        return borrowingRepository.findReturnRequestedBorrowings().stream()
+                .map(borrowing -> BorrowingResponse.from(borrowing, today, dailyFineRate))
                 .toList();
     }
 
@@ -159,7 +260,7 @@ public class BorrowingService {
             throw new AccessDeniedException("Students can only view their own borrowing records");
         }
 
-        return BorrowingResponse.from(borrowing, LocalDate.now());
+        return BorrowingResponse.from(borrowing, currentDate(), dailyFineRate);
     }
 
     @Transactional(readOnly = true)
@@ -177,18 +278,29 @@ public class BorrowingService {
             }
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         return borrowingRepository.findByStudentIdWithDetails(studentId).stream()
-                .map(borrowing -> BorrowingResponse.from(borrowing, today))
+                .map(borrowing -> BorrowingResponse.from(borrowing, today, dailyFineRate))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<BorrowingResponse> getOverdueBorrowings() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         return borrowingRepository.findOverdueBorrowings(today).stream()
-                .map(borrowing -> BorrowingResponse.from(borrowing, today))
+                .map(borrowing -> BorrowingResponse.from(borrowing, today, dailyFineRate))
                 .toList();
+    }
+
+    private LocalDate currentDate() {
+        return LocalDate.now(calculationZone);
+    }
+
+    private static ZoneId resolveZone(String timezone) {
+        if (timezone == null || timezone.trim().isEmpty()) {
+            return ZoneId.of(NotificationService.DEFAULT_TIMEZONE);
+        }
+        return ZoneId.of(timezone.trim());
     }
 
     private User findUserByEmailOrThrow(String email) {

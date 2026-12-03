@@ -149,15 +149,72 @@ class FineServiceTest {
     }
 
     @Test
-    void markFineAsPaidRejectsUnreturnedBook() {
-        Borrowing active = buildBorrowing(
-                7L, LocalDate.now().minusDays(18), LocalDate.now().minusDays(4),
+    void markFineAsPaidAllowedForPendingReturnRequestAndFreezesAtRequestDate() {
+        LocalDate requestDate = LocalDate.now().minusDays(3);
+        Borrowing returnRequested = buildBorrowing(
+                7L, LocalDate.now().minusDays(20), LocalDate.now().minusDays(6),
+                null, BorrowingStatus.RETURN_REQUESTED,
+                new BigDecimal("15.00"), FinePaymentStatus.UNPAID, null
+        );
+        returnRequested.setReturnRequestDate(requestDate);
+
+        when(borrowingRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(returnRequested));
+        when(borrowingRepository.save(any(Borrowing.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        FineResponse paid = fineService.markFineAsPaid(7L);
+
+        assertEquals(FinePaymentStatus.PAID, paid.paymentStatus());
+        assertEquals(3L, paid.overdueDays());
+        assertEquals(new BigDecimal("15.00"), paid.fineAmount());
+        assertEquals(requestDate, paid.returnRequestDate());
+    }
+
+    @Test
+    void markFineAsPaidAllowedForOverdueWalkInBorrowing() {
+        Borrowing walkInOverdue = buildBorrowing(
+                8L, LocalDate.now().minusDays(18), LocalDate.now().minusDays(4),
                 null, BorrowingStatus.ISSUED,
                 new BigDecimal("20.00"), FinePaymentStatus.UNPAID, null
         );
-        when(borrowingRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(active));
+        when(borrowingRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(walkInOverdue));
+        when(borrowingRepository.save(any(Borrowing.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThrows(InvalidBorrowingOperationException.class, () -> fineService.markFineAsPaid(7L));
+        FineResponse paid = fineService.markFineAsPaid(8L);
+
+        assertEquals(FinePaymentStatus.PAID, paid.paymentStatus());
+        assertEquals(new BigDecimal("20.00"), paid.fineAmount());
+    }
+
+    @Test
+    void markFineAsPaidRejectsWhenNoFineExists() {
+        Borrowing onTimeActive = buildBorrowing(
+                9L, LocalDate.now().minusDays(2), LocalDate.now().plusDays(12),
+                null, BorrowingStatus.ISSUED,
+                BigDecimal.ZERO, FinePaymentStatus.NONE, null
+        );
+        when(borrowingRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(onTimeActive));
+
+        assertThrows(InvalidBorrowingOperationException.class, () -> fineService.markFineAsPaid(9L));
+    }
+
+    @Test
+    void getAllFinesFreezesAmountAtReturnRequestDate() {
+        LocalDate requestDate = LocalDate.now().minusDays(4);
+        Borrowing requested = buildBorrowing(
+                10L, LocalDate.now().minusDays(21), LocalDate.now().minusDays(7),
+                null, BorrowingStatus.RETURN_REQUESTED,
+                BigDecimal.ZERO, FinePaymentStatus.NONE, null
+        );
+        requested.setReturnRequestDate(requestDate);
+
+        when(borrowingRepository.findAllWithDetails()).thenReturn(List.of(requested));
+
+        List<FineResponse> fines = fineService.getAllFines();
+
+        assertEquals(1, fines.size());
+        assertEquals(3L, fines.get(0).overdueDays());
+        assertEquals(new BigDecimal("15.00"), fines.get(0).fineAmount());
+        assertNotNull(fines.get(0).fineCalculatedAt());
     }
 
     @Test

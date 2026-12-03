@@ -46,10 +46,34 @@ public class BorrowingController {
         return ResponseEntity.ok(borrowingService.returnBook(id));
     }
 
+    @PostMapping("/{id}/request-return")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ResponseEntity<BorrowingResponse> requestReturn(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(borrowingService.requestReturn(id, authentication.getName()));
+    }
+
+    @PostMapping("/{id}/approve-return")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BorrowingResponse> approveReturn(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(borrowingService.approveReturn(id, authentication.getName()));
+    }
+
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<List<BorrowingResponse>> getAllBorrowings() {
         return ResponseEntity.ok(borrowingService.getAllBorrowings());
+    }
+
+    @GetMapping("/return-requests")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<List<BorrowingResponse>> getReturnRequests() {
+        return ResponseEntity.ok(borrowingService.getReturnRequests());
     }
 
     @GetMapping("/{id}")

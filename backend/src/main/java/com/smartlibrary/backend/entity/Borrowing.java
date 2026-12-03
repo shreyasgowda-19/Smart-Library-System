@@ -32,7 +32,9 @@ import java.time.LocalDate;
                 @Index(name = "idx_borrowings_student_id", columnList = "student_id"),
                 @Index(name = "idx_borrowings_status", columnList = "status"),
                 @Index(name = "idx_borrowings_due_date", columnList = "due_date"),
-                @Index(name = "idx_borrowings_fine_payment_status", columnList = "fine_payment_status")
+                @Index(name = "idx_borrowings_fine_payment_status", columnList = "fine_payment_status"),
+                @Index(name = "idx_borrowings_return_request_date", columnList = "return_request_date"),
+                @Index(name = "idx_borrowings_return_approved_by_id", columnList = "return_approved_by_id")
         }
 )
 public class Borrowing {
@@ -61,6 +63,19 @@ public class Borrowing {
 
     @Column(name = "return_date")
     private LocalDate returnDate;
+
+    @Column(name = "return_request_date")
+    private LocalDate returnRequestDate;
+
+    @Column(name = "return_requested_at")
+    private Instant returnRequestedAt;
+
+    @Column(name = "return_approved_at")
+    private Instant returnApprovedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "return_approved_by_id", foreignKey = @ForeignKey(name = "fk_borrowings_return_approved_by"))
+    private User returnApprovedBy;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -173,6 +188,38 @@ public class Borrowing {
 
     public void setReturnDate(LocalDate returnDate) {
         this.returnDate = returnDate;
+    }
+
+    public LocalDate getReturnRequestDate() {
+        return returnRequestDate;
+    }
+
+    public void setReturnRequestDate(LocalDate returnRequestDate) {
+        this.returnRequestDate = returnRequestDate;
+    }
+
+    public Instant getReturnRequestedAt() {
+        return returnRequestedAt;
+    }
+
+    public void setReturnRequestedAt(Instant returnRequestedAt) {
+        this.returnRequestedAt = returnRequestedAt;
+    }
+
+    public Instant getReturnApprovedAt() {
+        return returnApprovedAt;
+    }
+
+    public void setReturnApprovedAt(Instant returnApprovedAt) {
+        this.returnApprovedAt = returnApprovedAt;
+    }
+
+    public User getReturnApprovedBy() {
+        return returnApprovedBy;
+    }
+
+    public void setReturnApprovedBy(User returnApprovedBy) {
+        this.returnApprovedBy = returnApprovedBy;
     }
 
     public BorrowingStatus getStatus() {

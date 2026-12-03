@@ -119,7 +119,15 @@ export function FineManagementPanel({
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <p>Due: {formatDate(fine.dueDate)}</p>
-                      <p>Ret: {formatDate(fine.returnDate)}</p>
+                      {fine.returnDate ? (
+                        <p>Ret: {formatDate(fine.returnDate)}</p>
+                      ) : fine.returnRequestDate ? (
+                        <p className="font-medium text-indigo-700">
+                          Req: {formatDate(fine.returnRequestDate)}
+                        </p>
+                      ) : (
+                        <p className="text-amber-700">Active (Walk-in)</p>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-700">{fine.overdueDays}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">
@@ -139,7 +147,7 @@ export function FineManagementPanel({
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {fine.paymentStatus === "UNPAID" && fine.returnDate ? (
+                      {fine.paymentStatus === "UNPAID" ? (
                         <button
                           type="button"
                           disabled={payingId === fine.borrowingId}
@@ -148,8 +156,6 @@ export function FineManagementPanel({
                         >
                           {payingId === fine.borrowingId ? "Saving..." : "Mark Paid"}
                         </button>
-                      ) : fine.paymentStatus === "UNPAID" ? (
-                        <span className="text-xs text-slate-400">Return book first</span>
                       ) : (
                         <span className="text-xs text-slate-400">Settled</span>
                       )}

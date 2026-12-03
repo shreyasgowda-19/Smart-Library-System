@@ -7,6 +7,7 @@ import {
   History,
   IndianRupee,
   Link2,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -56,6 +57,7 @@ function StudentDashboardContent() {
   const [reservations, setReservations] = useState<ReservationResponse[]>([]);
   const [fines, setFines] = useState<FineResponse[]>([]);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const [requestingReturnId, setRequestingReturnId] = useState<number | null>(null);
 
   const fetchStudentData = useCallback(async () => {
     const booksData = await booksApi.getAll(authHeader);
@@ -156,6 +158,27 @@ function StudentDashboardContent() {
       setError(getErrorMessage(err, "Unable to cancel reservation."));
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleRequestReturn = async (borrowing: BorrowingResponse) => {
+    setError(null);
+    setSuccess(null);
+    setRequestingReturnId(borrowing.id);
+    try {
+      const updated = await borrowingsApi.requestReturn(authHeader, borrowing.id);
+      const fineNote =
+        updated.fineAmount > 0
+          ? ` Frozen overdue fine: ${formatCurrencyInr(updated.fineAmount)} (${updated.finePaymentStatus}).`
+          : "";
+      setSuccess(
+        `Return request submitted for "${updated.bookTitle}" on ${formatDate(updated.returnRequestDate)}.${fineNote}`
+      );
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to submit return request."));
+    } finally {
+      setRequestingReturnId(null);
     }
   };
 
@@ -276,20 +299,22 @@ function StudentDashboardContent() {
                   <th className="px-4 py-3.5">Book</th>
                   <th className="px-4 py-3.5">Issued</th>
                   <th className="px-4 py-3.5">Due Date</th>
-                  <th className="px-4 py-3.5">Returned</th>
+                  <th className="px-4 py-3.5">Return / Request</th>
+                  <th className="px-4 py-3.5">Fine</th>
                   <th className="px-4 py-3.5">Status</th>
+                  <th className="px-4 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {studentId === null ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
                       Link your Student ID above to load your personal borrowing history.
                     </td>
                   </tr>
                 ) : borrowings.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
                       You have no borrowing records yet.
                     </td>
                   </tr>
@@ -304,20 +329,75 @@ function StudentDashboardContent() {
                       <td className="px-4 py-3 text-xs text-slate-600">{formatDate(item.issueDate)}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{formatDate(item.dueDate)}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">
-                        {formatDate(item.returnDate)}
+                        {item.returnDate ? (
+                          <span>Ret: {formatDate(item.returnDate)}</span>
+                        ) : item.returnRequestDate ? (
+                          <span className="font-medium text-indigo-700">
+                            Req: {formatDate(item.returnRequestDate)}
+                          </span>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {item.fineAmount > 0 ? (
+                          <div className="space-y-1">
+                            <p className="font-semibold text-slate-900">
+                              {formatCurrencyInr(item.fineAmount)}
+                            </p>
+                            <Badge
+                              variant={
+                                item.finePaymentStatus === "PAID"
+                                  ? "success"
+                                  : item.finePaymentStatus === "UNPAID"
+                                    ? "danger"
+                                    : "neutral"
+                              }
+                            >
+                              {item.finePaymentStatus}
+                            </Badge>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">₹0.00</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <Badge
                           variant={
                             item.status === "RETURNED"
                               ? "success"
-                              : item.status === "OVERDUE"
-                                ? "danger"
-                                : "warning"
+                              : item.status === "RETURN_REQUESTED"
+                                ? "info"
+                                : item.status === "OVERDUE"
+                                  ? "danger"
+                                  : "warning"
                           }
                         >
                           {item.status}
                         </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {item.status === "ISSUED" || item.status === "OVERDUE" ? (
+                          <button
+                            type="button"
+                            disabled={requestingReturnId === item.id}
+                            onClick={() => handleRequestReturn(item)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>
+                              {requestingReturnId === item.id ? "Submitting..." : "Request Return"}
+                            </span>
+                          </button>
+                        ) : item.status === "RETURN_REQUESTED" ? (
+                          <span className="text-xs font-medium text-indigo-700">
+                            {item.finePaymentStatus === "UNPAID"
+                              ? "Pay fine for approval"
+                              : "Awaiting Admin Approval"}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">Completed</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -447,7 +527,15 @@ function StudentDashboardContent() {
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600">
                         <p>Due: {formatDate(fine.dueDate)}</p>
-                        <p>Ret: {formatDate(fine.returnDate)}</p>
+                        {fine.returnDate ? (
+                          <p>Ret: {formatDate(fine.returnDate)}</p>
+                        ) : fine.returnRequestDate ? (
+                          <p className="font-medium text-indigo-700">
+                            Req: {formatDate(fine.returnRequestDate)}
+                          </p>
+                        ) : (
+                          <p>Ret: —</p>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-700">{fine.overdueDays}</td>
                       <td className="px-4 py-3 font-semibold text-slate-900">

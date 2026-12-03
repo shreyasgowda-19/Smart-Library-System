@@ -5,6 +5,7 @@ package com.smartlibrary.backend.entity;
  */
 public enum BorrowingStatus {
     ISSUED,
+    RETURN_REQUESTED,
     RETURNED,
     OVERDUE
 }

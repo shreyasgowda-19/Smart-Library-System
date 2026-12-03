@@ -208,7 +208,9 @@ public class NotificationService {
             LocalDate today
     ) {
         if (type != NotificationType.RETURN_CONFIRMATION
-                && (borrowing.getReturnDate() != null || borrowing.getStatus() == BorrowingStatus.RETURNED)) {
+                && (borrowing.getReturnDate() != null
+                || borrowing.getStatus() == BorrowingStatus.RETURNED
+                || borrowing.getStatus() == BorrowingStatus.RETURN_REQUESTED)) {
             return false;
         }
 

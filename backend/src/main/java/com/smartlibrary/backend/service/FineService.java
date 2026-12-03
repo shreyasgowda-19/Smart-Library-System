@@ -17,10 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Business service handling overdue fine calculations, queries, summaries, and fine settlement.
@@ -31,20 +35,32 @@ public class FineService {
     private final BorrowingRepository borrowingRepository;
     private final UserRepository userRepository;
     private final BigDecimal dailyFineRate;
+    private final ZoneId calculationZone;
 
     public FineService(
             BorrowingRepository borrowingRepository,
             UserRepository userRepository,
-            @Value("${app.fines.daily-rate:5.00}") BigDecimal dailyFineRate
+            BigDecimal dailyFineRate
+    ) {
+        this(borrowingRepository, userRepository, dailyFineRate, NotificationService.DEFAULT_TIMEZONE);
+    }
+
+    @Autowired
+    public FineService(
+            BorrowingRepository borrowingRepository,
+            UserRepository userRepository,
+            @Value("${app.fines.daily-rate:5.00}") BigDecimal dailyFineRate,
+            @Value("${app.notifications.timezone:Asia/Kolkata}") String timezone
     ) {
         this.borrowingRepository = borrowingRepository;
         this.userRepository = userRepository;
         this.dailyFineRate = FineCalculator.normalizeDailyRate(dailyFineRate);
+        this.calculationZone = resolveZone(timezone);
     }
 
     @Transactional
     public List<FineResponse> getAllFines() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         List<Borrowing> borrowings = borrowingRepository.findAllWithDetails();
         return syncAndFilterFines(borrowings, today);
     }
@@ -64,7 +80,7 @@ public class FineService {
             }
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         List<Borrowing> borrowings = borrowingRepository.findByStudentIdWithDetails(studentId);
         return syncAndFilterFines(borrowings, today);
     }
@@ -106,11 +122,7 @@ public class FineService {
         Borrowing borrowing = borrowingRepository.findByIdForUpdate(borrowingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Borrowing record not found with id: " + borrowingId));
 
-        if (borrowing.getReturnDate() == null) {
-            throw new InvalidBorrowingOperationException("Book must be returned before marking fine as paid");
-        }
-
-        LocalDate today = LocalDate.now();
+        LocalDate today = currentDate();
         FineCalculator.applyFineIfNeeded(borrowing, today, dailyFineRate);
 
         if (borrowing.getFinePaymentStatus() == FinePaymentStatus.PAID) {
@@ -121,8 +133,22 @@ public class FineService {
         }
 
         borrowing.setFinePaymentStatus(FinePaymentStatus.PAID);
+        if (borrowing.getFineCalculatedAt() == null) {
+            borrowing.setFineCalculatedAt(Instant.now());
+        }
         Borrowing saved = borrowingRepository.save(borrowing);
         return FineResponse.from(saved, today);
+    }
+
+    private LocalDate currentDate() {
+        return LocalDate.now(calculationZone);
+    }
+
+    private static ZoneId resolveZone(String timezone) {
+        if (timezone == null || timezone.trim().isEmpty()) {
+            return ZoneId.of(NotificationService.DEFAULT_TIMEZONE);
+        }
+        return ZoneId.of(timezone.trim());
     }
 
     private List<FineResponse> syncAndFilterFines(List<Borrowing> borrowings, LocalDate today) {

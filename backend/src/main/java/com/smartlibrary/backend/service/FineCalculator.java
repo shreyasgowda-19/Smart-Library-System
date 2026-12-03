@@ -35,18 +35,24 @@ public final class FineCalculator {
 
     /**
      * Computes and updates fine fields on a borrowing record without duplicating finalized or paid fines.
+     * Once a return request date or return date is recorded, the fine is frozen at that date.
      *
      * @return true if the borrowing entity state changed and should be persisted
      */
     public static boolean applyFineIfNeeded(Borrowing borrowing, LocalDate today, BigDecimal dailyRate) {
-        if (borrowing.getReturnDate() != null && borrowing.getFineCalculatedAt() != null) {
+        boolean hasFrozenReturnDate = borrowing.getReturnDate() != null
+                || borrowing.getReturnRequestDate() != null;
+
+        if (hasFrozenReturnDate && borrowing.getFineCalculatedAt() != null) {
             return false;
         }
         if (borrowing.getFinePaymentStatus() == FinePaymentStatus.PAID) {
             return false;
         }
 
-        LocalDate effectiveEnd = (borrowing.getReturnDate() != null) ? borrowing.getReturnDate() : today;
+        LocalDate effectiveEnd = borrowing.getReturnDate() != null
+                ? borrowing.getReturnDate()
+                : (borrowing.getReturnRequestDate() != null ? borrowing.getReturnRequestDate() : today);
         long overdueDays = calculateOverdueDays(borrowing.getDueDate(), effectiveEnd);
         BigDecimal rate = normalizeDailyRate(dailyRate);
         BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -60,14 +66,14 @@ public final class FineCalculator {
 
             borrowing.setFineAmount(computedFine);
             borrowing.setFinePaymentStatus(FinePaymentStatus.UNPAID);
-            if (borrowing.getReturnDate() != null) {
+            if (hasFrozenReturnDate) {
                 borrowing.setFineCalculatedAt(Instant.now());
                 changed = true;
             }
             return changed;
         }
 
-        if (borrowing.getReturnDate() != null && borrowing.getFineCalculatedAt() == null) {
+        if (hasFrozenReturnDate && borrowing.getFineCalculatedAt() == null) {
             borrowing.setFineAmount(zero);
             borrowing.setFinePaymentStatus(FinePaymentStatus.NONE);
             borrowing.setFineCalculatedAt(Instant.now());

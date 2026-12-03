@@ -1,6 +1,6 @@
 export type UserRole = "ADMIN" | "LIBRARIAN" | "STUDENT";
 
-export type BorrowingStatus = "ISSUED" | "RETURNED" | "OVERDUE";
+export type BorrowingStatus = "ISSUED" | "RETURN_REQUESTED" | "RETURNED" | "OVERDUE";
 
 export type ReservationStatus = "PENDING" | "FULFILLED" | "CANCELLED" | "EXPIRED";
 
@@ -93,6 +93,14 @@ export interface BorrowingResponse {
   status: BorrowingStatus;
   createdAt: string;
   updatedAt: string;
+  returnRequestDate: string | null;
+  returnRequestedAt: string | null;
+  returnApprovedAt: string | null;
+  returnApprovedById: number | null;
+  returnApprovedByName: string | null;
+  overdueDays: number;
+  fineAmount: number;
+  finePaymentStatus: FinePaymentStatus;
 }
 
 export interface CreateReservationRequest {
@@ -135,6 +143,10 @@ export interface FineResponse {
   fineAmount: number;
   paymentStatus: FinePaymentStatus;
   fineCalculatedAt: string | null;
+  returnRequestDate: string | null;
+  returnRequestedAt: string | null;
+  returnApprovedAt: string | null;
+  borrowingStatus: BorrowingStatus | null;
 }
 
 export interface FineSummaryResponse {
