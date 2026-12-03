@@ -48,7 +48,7 @@ public interface BorrowingRepository extends JpaRepository<Borrowing, Long> {
             SELECT br FROM Borrowing br
             WHERE br.returnDate IS NULL
               AND br.status = com.smartlibrary.backend.entity.BorrowingStatus.ISSUED
-              AND br.dueDate >= :today
+              AND br.dueDate > :today
               AND br.dueDate <= :reminderEndDate
             ORDER BY br.dueDate ASC, br.id ASC
             """)
@@ -56,4 +56,14 @@ public interface BorrowingRepository extends JpaRepository<Borrowing, Long> {
             @Param("today") LocalDate today,
             @Param("reminderEndDate") LocalDate reminderEndDate
     );
+
+    @EntityGraph(attributePaths = {"book", "student", "issuedBy"})
+    @Query("""
+            SELECT br FROM Borrowing br
+            WHERE br.returnDate IS NULL
+              AND br.status = com.smartlibrary.backend.entity.BorrowingStatus.ISSUED
+              AND br.dueDate = :today
+            ORDER BY br.id ASC
+            """)
+    List<Borrowing> findDueTodayBorrowings(@Param("today") LocalDate today);
 }

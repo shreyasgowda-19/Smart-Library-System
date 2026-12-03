@@ -8,6 +8,8 @@ import com.smartlibrary.backend.entity.BorrowingStatus;
 import com.smartlibrary.backend.entity.FinePaymentStatus;
 import com.smartlibrary.backend.entity.User;
 import com.smartlibrary.backend.entity.UserRole;
+import com.smartlibrary.backend.event.BookIssuedEvent;
+import com.smartlibrary.backend.event.BookReturnedEvent;
 import com.smartlibrary.backend.exception.BookUnavailableException;
 import com.smartlibrary.backend.exception.BorrowingAlreadyReturnedException;
 import com.smartlibrary.backend.exception.InvalidBorrowingOperationException;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
@@ -47,6 +50,9 @@ class BorrowingServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private BorrowingService borrowingService;
@@ -81,6 +87,7 @@ class BorrowingServiceTest {
         assertEquals(LocalDate.now().plusDays(14), response.dueDate());
         assertNull(response.returnDate());
         verify(bookRepository).findByIdForUpdate(30L);
+        verify(eventPublisher).publishEvent(new BookIssuedEvent(100L));
     }
 
     @Test
@@ -96,6 +103,7 @@ class BorrowingServiceTest {
         assertThrows(BookUnavailableException.class,
                 () -> borrowingService.issueBook(new IssueBookRequest(30L, 20L), "librarian@library.org"));
         verify(borrowingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
@@ -153,6 +161,7 @@ class BorrowingServiceTest {
         assertEquals(LocalDate.now(), response.returnDate());
         assertEquals(new BigDecimal("0.00"), borrowing.getFineAmount());
         assertEquals(FinePaymentStatus.NONE, borrowing.getFinePaymentStatus());
+        verify(eventPublisher).publishEvent(new BookReturnedEvent(100L));
     }
 
     @Test

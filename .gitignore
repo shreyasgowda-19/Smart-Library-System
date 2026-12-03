@@ -18,6 +18,7 @@ next-env.d.ts
 
 # Java / Maven
 target/
+backend/BOOT-INF/
 !.mvn/wrapper/maven-wrapper.jar
 
 # Local database files

@@ -14,23 +14,22 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
- * Tracks sent email notifications per borrowing record and type to prevent duplicate reminders.
+ * Tracks email notification attempts and outcomes per borrowing record, type, and calendar date.
  */
 @Entity
 @Table(
         name = "notification_logs",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uq_notification_logs_borrowing_type",
-                columnNames = {"borrowing_id", "notification_type"}
-        ),
         indexes = {
                 @Index(name = "idx_notification_logs_borrowing_id", columnList = "borrowing_id"),
-                @Index(name = "idx_notification_logs_type", columnList = "notification_type")
+                @Index(name = "idx_notification_logs_type", columnList = "notification_type"),
+                @Index(name = "idx_notification_logs_date", columnList = "notification_date"),
+                @Index(name = "idx_notification_logs_delivery_status", columnList = "delivery_status")
         }
 )
 public class NotificationLog {
@@ -50,6 +49,16 @@ public class NotificationLog {
     @Column(name = "notification_type", nullable = false, length = 30)
     private NotificationType notificationType;
 
+    @Column(name = "notification_date", nullable = false)
+    private LocalDate notificationDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status", nullable = false, length = 20)
+    private NotificationDeliveryStatus deliveryStatus;
+
+    @Column(name = "error_message", length = 500)
+    private String errorMessage;
+
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
@@ -59,10 +68,21 @@ public class NotificationLog {
     public NotificationLog() {
     }
 
-    public NotificationLog(Borrowing borrowing, String recipientEmail, NotificationType notificationType, Instant sentAt) {
+    public NotificationLog(
+            Borrowing borrowing,
+            String recipientEmail,
+            NotificationType notificationType,
+            LocalDate notificationDate,
+            NotificationDeliveryStatus deliveryStatus,
+            String errorMessage,
+            Instant sentAt
+    ) {
         this.borrowing = borrowing;
         this.recipientEmail = recipientEmail;
         this.notificationType = notificationType;
+        this.notificationDate = notificationDate;
+        this.deliveryStatus = deliveryStatus;
+        this.errorMessage = errorMessage;
         this.sentAt = sentAt;
     }
 
@@ -72,6 +92,12 @@ public class NotificationLog {
         this.createdAt = now;
         if (this.sentAt == null) {
             this.sentAt = now;
+        }
+        if (this.notificationDate == null) {
+            this.notificationDate = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        }
+        if (this.deliveryStatus == null) {
+            this.deliveryStatus = NotificationDeliveryStatus.SENT;
         }
     }
 
@@ -105,6 +131,30 @@ public class NotificationLog {
 
     public void setNotificationType(NotificationType notificationType) {
         this.notificationType = notificationType;
+    }
+
+    public LocalDate getNotificationDate() {
+        return notificationDate;
+    }
+
+    public void setNotificationDate(LocalDate notificationDate) {
+        this.notificationDate = notificationDate;
+    }
+
+    public NotificationDeliveryStatus getDeliveryStatus() {
+        return deliveryStatus;
+    }
+
+    public void setDeliveryStatus(NotificationDeliveryStatus deliveryStatus) {
+        this.deliveryStatus = deliveryStatus;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
     }
 
     public Instant getSentAt() {

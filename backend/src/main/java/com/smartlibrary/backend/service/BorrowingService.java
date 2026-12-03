@@ -8,6 +8,8 @@ import com.smartlibrary.backend.entity.BorrowingStatus;
 import com.smartlibrary.backend.entity.FinePaymentStatus;
 import com.smartlibrary.backend.entity.User;
 import com.smartlibrary.backend.entity.UserRole;
+import com.smartlibrary.backend.event.BookIssuedEvent;
+import com.smartlibrary.backend.event.BookReturnedEvent;
 import com.smartlibrary.backend.exception.BookUnavailableException;
 import com.smartlibrary.backend.exception.BorrowingAlreadyReturnedException;
 import com.smartlibrary.backend.exception.InvalidBorrowingOperationException;
@@ -17,6 +19,7 @@ import com.smartlibrary.backend.repository.BorrowingRepository;
 import com.smartlibrary.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +41,7 @@ public class BorrowingService {
     private final BorrowingRepository borrowingRepository;
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final BigDecimal dailyFineRate;
 
     public BorrowingService(
@@ -45,7 +49,7 @@ public class BorrowingService {
             BookRepository bookRepository,
             UserRepository userRepository
     ) {
-        this(borrowingRepository, bookRepository, userRepository, FineCalculator.DEFAULT_DAILY_RATE);
+        this(borrowingRepository, bookRepository, userRepository, null, FineCalculator.DEFAULT_DAILY_RATE);
     }
 
     @Autowired
@@ -53,11 +57,13 @@ public class BorrowingService {
             BorrowingRepository borrowingRepository,
             BookRepository bookRepository,
             UserRepository userRepository,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.fines.daily-rate:5.00}") BigDecimal dailyFineRate
     ) {
         this.borrowingRepository = borrowingRepository;
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
         this.dailyFineRate = FineCalculator.normalizeDailyRate(dailyFineRate);
     }
 
@@ -100,6 +106,9 @@ public class BorrowingService {
         borrowing.setFineAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         borrowing.setFinePaymentStatus(FinePaymentStatus.NONE);
         Borrowing saved = borrowingRepository.save(borrowing);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new BookIssuedEvent(saved.getId()));
+        }
         return BorrowingResponse.from(saved, today);
     }
 
@@ -127,6 +136,9 @@ public class BorrowingService {
         borrowing.setStatus(BorrowingStatus.RETURNED);
         FineCalculator.applyFineIfNeeded(borrowing, today, dailyFineRate);
         Borrowing saved = borrowingRepository.save(borrowing);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new BookReturnedEvent(saved.getId()));
+        }
         return BorrowingResponse.from(saved, today);
     }
 

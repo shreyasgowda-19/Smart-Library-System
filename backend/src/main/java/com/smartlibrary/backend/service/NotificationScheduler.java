@@ -15,7 +15,10 @@ public class NotificationScheduler {
         this.notificationService = notificationService;
     }
 
-    @Scheduled(cron = "${app.notifications.cron:0 0 9 * * *}")
+    @Scheduled(
+            cron = "${app.notifications.cron:0 0 9 * * *}",
+            zone = "${app.notifications.timezone:Asia/Kolkata}"
+    )
     public void sendScheduledNotifications() {
         notificationService.processDueAndOverdueNotifications();
     }
