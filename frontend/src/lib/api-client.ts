@@ -1,7 +1,9 @@
 import type {
   ApiErrorResponse,
+  AuthProfileResponse,
   BookResponse,
   BorrowingResponse,
+  ChangePasswordRequest,
   CreateBookRequest,
   CreateRazorpayOrderRequest,
   CreateReservationRequest,
@@ -270,6 +272,17 @@ export const paymentsApi = {
     }),
   verifyRazorpayPayment: (authHeader: string, payload: VerifyRazorpayPaymentRequest) =>
     apiRequest<PaymentTransactionResponse>("/api/payments/razorpay/verify", {
+      method: "POST",
+      authHeader,
+      body: payload,
+    }),
+};
+
+export const authApi = {
+  me: (authHeader: string) =>
+    apiRequest<AuthProfileResponse>("/api/auth/me", { authHeader }),
+  changePassword: (authHeader: string, payload: ChangePasswordRequest) =>
+    apiRequest<AuthProfileResponse>("/api/auth/change-password", {
       method: "POST",
       authHeader,
       body: payload,

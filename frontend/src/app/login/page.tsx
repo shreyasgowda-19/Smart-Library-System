@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BookOpen, Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
+import { ArrowLeft, BookOpen, Eye, EyeOff, Lock, UserCheck } from "lucide-react";
+import { getPostAuthPath, useAuth } from "@/context/AuthContext";
+import { validateLoginInput } from "@/lib/auth-helpers";
 import { getErrorMessage } from "@/lib/api-client";
 import { Alert } from "@/components/ui/Alert";
 
@@ -12,9 +13,8 @@ export default function LoginPage() {
   const { session, login } = useAuth();
   const router = useRouter();
 
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [studentIdInput, setStudentIdInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -22,7 +22,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (session) {
-      router.replace(getDashboardPathForRole(session.role));
+      router.replace(getPostAuthPath(session));
     }
   }, [session, router]);
 
@@ -30,29 +30,16 @@ export default function LoginPage() {
     event.preventDefault();
     setError(null);
 
-    if (!email.trim() || !email.includes("@")) {
-      setError("Please enter a valid email address.");
+    const validated = validateLoginInput(identifier, password);
+    if (!validated.ok) {
+      setError(validated.error);
       return;
-    }
-    if (!password) {
-      setError("Please enter your password.");
-      return;
-    }
-
-    let parsedStudentId: number | undefined;
-    if (studentIdInput.trim()) {
-      const n = Number.parseInt(studentIdInput.trim(), 10);
-      if (!Number.isInteger(n) || n <= 0) {
-        setError("Student ID must be a positive number.");
-        return;
-      }
-      parsedStudentId = n;
     }
 
     setSubmitting(true);
     try {
-      const createdSession = await login(email, password, parsedStudentId);
-      router.replace(getDashboardPathForRole(createdSession.role));
+      const createdSession = await login(validated.identifier, password);
+      router.replace(getPostAuthPath(createdSession));
     } catch (err) {
       setError(getErrorMessage(err, "Authentication failed."));
     } finally {
@@ -79,7 +66,7 @@ export default function LoginPage() {
             <div>
               <h1 className="text-xl font-bold text-slate-900">Sign in to Smart Library</h1>
               <p className="text-xs text-slate-500">
-                Authenticate with your registered library credentials
+                Sign in with your student USN or registered email address
               </p>
             </div>
           </div>
@@ -90,19 +77,19 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
-              <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
-                Email Address
+              <label htmlFor="login-identifier" className="block text-xs font-semibold text-slate-700">
+                USN or Email Address
               </label>
               <div className="relative mt-1.5">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <UserCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
+                  id="login-identifier"
+                  type="text"
+                  autoComplete="username"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@library.org"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="4GH25CS108 or student@gmail.com"
                   className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -136,25 +123,6 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="login-student-id"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Student ID{" "}
-                <span className="font-normal text-slate-400">(optional, for student history)</span>
-              </label>
-              <input
-                id="login-student-id"
-                type="number"
-                min={1}
-                value={studentIdInput}
-                onChange={(e) => setStudentIdInput(e.target.value)}
-                placeholder="e.g. 2 (students can also link this after sign-in)"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              />
             </div>
 
             <button

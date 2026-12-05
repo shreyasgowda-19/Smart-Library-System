@@ -38,6 +38,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
             DuplicateEmailException.class,
+            DuplicateUsnException.class,
             DuplicateIsbnException.class,
             BookInUseException.class,
             BookUnavailableException.class,
@@ -71,7 +72,8 @@ public class GlobalExceptionHandler {
             InvalidBookOperationException.class,
             InvalidBorrowingOperationException.class,
             InvalidReservationOperationException.class,
-            InvalidPaymentVerificationException.class
+            InvalidPaymentVerificationException.class,
+            InvalidPasswordChangeException.class
     })
     public ResponseEntity<ApiErrorResponse> handleInvalidBookOperation(
             RuntimeException ex,

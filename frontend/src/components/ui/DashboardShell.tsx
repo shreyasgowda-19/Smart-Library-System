@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, LogOut, Menu, RefreshCw, X } from "lucide-react";
+import { BookOpen, KeyRound, LogOut, Menu, RefreshCw, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Badge } from "@/components/ui/Badge";
 
@@ -113,11 +114,24 @@ export function DashboardShell({
               <p className="truncate text-sm font-semibold text-slate-800">{session?.fullName}</p>
               <Badge variant="info">{session?.role}</Badge>
             </div>
+            {session?.usn && (
+              <p className="mt-1 truncate font-mono text-xs text-slate-600">
+                USN: {session.usn}
+                {session.usnProvisional ? " (Provisional)" : ""}
+              </p>
+            )}
             <p className="mt-0.5 truncate text-xs text-slate-500">{session?.email}</p>
             {session?.userId !== null && session?.userId !== undefined && (
               <p className="mt-1 text-xs font-medium text-slate-500">ID: #{session.userId}</p>
             )}
           </div>
+          <Link
+            href="/change-password"
+            className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            <KeyRound className="h-4 w-4" />
+            <span>Change Password</span>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}

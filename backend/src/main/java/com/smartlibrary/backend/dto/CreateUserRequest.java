@@ -24,6 +24,17 @@ public record CreateUserRequest(
         String password,
 
         @NotNull(message = "Role is required")
-        UserRole role
+        UserRole role,
+
+        @Size(max = 30, message = "USN must not exceed 30 characters")
+        String usn,
+
+        Boolean usnProvisional,
+
+        Boolean mustChangePassword
 ) {
+
+    public CreateUserRequest(String fullName, String email, String password, UserRole role) {
+        this(fullName, email, password, role, null, null, null);
+    }
 }

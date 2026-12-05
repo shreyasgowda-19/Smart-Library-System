@@ -11,6 +11,7 @@ import java.util.Locale;
 
 /**
  * Loads user credentials and roles from PostgreSQL for Spring Security authentication.
+ * Supports login by either email address or student USN while preserving canonical email as principal name.
  */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
@@ -24,16 +25,18 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         if (username == null || username.isBlank()) {
-            throw new UsernameNotFoundException("Email must not be blank");
+            throw new UsernameNotFoundException("Login identifier must not be blank");
         }
 
-        String normalizedEmail = username.trim().toLowerCase(Locale.ROOT);
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found for email: " + normalizedEmail));
+        String trimmed = username.trim();
+        String normalizedEmail = trimmed.toLowerCase(Locale.ROOT);
+        String normalizedUsn = trimmed.toUpperCase(Locale.ROOT);
 
-        return org.springframework.security.core.userdetails.User.withUsername(user.getEmail())
-                .password(user.getPassword())
-                .roles(user.getRole().name())
-                .build();
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .or(() -> userRepository.findByUsnIgnoreCase(normalizedUsn))
+                .orElseThrow(() -> new UsernameNotFoundException(
+                        "User not found for login identifier: " + normalizedEmail));
+
+        return new LibraryUserDetails(user);
     }
 }

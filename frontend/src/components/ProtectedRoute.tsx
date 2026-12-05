@@ -2,15 +2,20 @@
 
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
+import { getPostAuthPath, useAuth } from "@/context/AuthContext";
 import type { UserRole } from "@/types/library";
 
 interface ProtectedRouteProps {
   allowedRoles: UserRole[];
+  allowPendingPasswordChange?: boolean;
   children: React.ReactNode;
 }
 
-export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+export function ProtectedRoute({
+  allowedRoles,
+  allowPendingPasswordChange = false,
+  children,
+}: ProtectedRouteProps) {
   const { session } = useAuth();
   const router = useRouter();
 
@@ -19,12 +24,20 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
       router.replace("/login");
       return;
     }
-    if (!allowedRoles.includes(session.role)) {
-      router.replace(getDashboardPathForRole(session.role));
+    if (session.mustChangePassword && !allowPendingPasswordChange) {
+      router.replace("/change-password");
+      return;
     }
-  }, [session, allowedRoles, router]);
+    if (!allowedRoles.includes(session.role)) {
+      router.replace(getPostAuthPath(session));
+    }
+  }, [session, allowedRoles, allowPendingPasswordChange, router]);
 
-  if (!session || !allowedRoles.includes(session.role)) {
+  if (
+    !session ||
+    (session.mustChangePassword && !allowPendingPasswordChange) ||
+    !allowedRoles.includes(session.role)
+  ) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600">
         <div className="flex items-center gap-3 rounded-xl bg-white px-5 py-4 shadow-sm border border-slate-200">

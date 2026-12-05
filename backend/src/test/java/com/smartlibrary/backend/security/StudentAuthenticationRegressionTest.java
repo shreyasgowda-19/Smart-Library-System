@@ -132,4 +132,55 @@ class StudentAuthenticationRegressionTest {
                         .with(httpBasic("rahul@student.com", "plain-text-password")))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void studentAuthenticatesWithUsnUsingCanonicalEmailPrincipal() throws Exception {
+        String rawPassword = "SyntheticTestPass#2026";
+        User student = new User(
+                "Test Student One",
+                "student1@example.com",
+                passwordEncoder.encode(rawPassword),
+                UserRole.STUDENT
+        );
+        student.setId(15L);
+        student.setUsn("4GH00CS001");
+        student.setUsnProvisional(true);
+        student.setMustChangePassword(false);
+
+        when(userRepository.findByEmailIgnoreCase("4gh00cs001")).thenReturn(Optional.empty());
+        when(userRepository.findByUsnIgnoreCase("4GH00CS001")).thenReturn(Optional.of(student));
+        when(bookService.getAllBooks()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/books")
+                        .with(httpBasic("  4gh00cs001 ", rawPassword)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/books")
+                        .with(httpBasic("4GH00CS001", rawPassword)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void studentWithMustChangePasswordTrueIsBlockedFromProtectedEndpoints() throws Exception {
+        String rawPassword = "SyntheticTestPass#2026";
+        User student = new User(
+                "Test Student Two",
+                "student2@example.com",
+                passwordEncoder.encode(rawPassword),
+                UserRole.STUDENT
+        );
+        student.setId(16L);
+        student.setUsn("4GH00CS002");
+        student.setMustChangePassword(true);
+
+        when(userRepository.findByEmailIgnoreCase("4gh00cs002")).thenReturn(Optional.empty());
+        when(userRepository.findByUsnIgnoreCase("4GH00CS002")).thenReturn(Optional.of(student));
+
+        mockMvc.perform(get("/api/books")
+                        .with(httpBasic("4GH00CS002", rawPassword)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message")
+                        .value("Password change required before accessing other library features"));
+    }
 }

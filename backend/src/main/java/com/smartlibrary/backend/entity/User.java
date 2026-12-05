@@ -35,8 +35,17 @@ public class User {
     @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
+    @Column(name = "usn", length = 30)
+    private String usn;
+
+    @Column(name = "is_usn_provisional", nullable = false)
+    private boolean usnProvisional = false;
+
     @Column(name = "password", nullable = false, length = 255)
     private String password;
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
@@ -79,6 +88,10 @@ public class User {
         if (this.fullName != null) {
             this.fullName = this.fullName.trim();
         }
+        if (this.usn != null) {
+            String trimmedUsn = this.usn.trim();
+            this.usn = trimmedUsn.isEmpty() ? null : trimmedUsn.toUpperCase(Locale.ROOT);
+        }
     }
 
     public Long getId() {
@@ -105,12 +118,36 @@ public class User {
         this.email = email;
     }
 
+    public String getUsn() {
+        return usn;
+    }
+
+    public void setUsn(String usn) {
+        this.usn = usn;
+    }
+
+    public boolean isUsnProvisional() {
+        return usnProvisional;
+    }
+
+    public void setUsnProvisional(boolean usnProvisional) {
+        this.usnProvisional = usnProvisional;
+    }
+
     public String getPassword() {
         return password;
     }
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
     }
 
     public UserRole getRole() {

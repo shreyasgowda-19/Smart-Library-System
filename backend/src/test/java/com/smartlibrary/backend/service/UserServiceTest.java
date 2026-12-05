@@ -1,11 +1,15 @@
 package com.smartlibrary.backend.service;
 
+import com.smartlibrary.backend.dto.AuthProfileResponse;
+import com.smartlibrary.backend.dto.ChangePasswordRequest;
 import com.smartlibrary.backend.dto.CreateUserRequest;
 import com.smartlibrary.backend.dto.ResetPasswordRequest;
 import com.smartlibrary.backend.dto.UserResponse;
 import com.smartlibrary.backend.entity.User;
 import com.smartlibrary.backend.entity.UserRole;
 import com.smartlibrary.backend.exception.DuplicateEmailException;
+import com.smartlibrary.backend.exception.DuplicateUsnException;
+import com.smartlibrary.backend.exception.InvalidPasswordChangeException;
 import com.smartlibrary.backend.exception.ResourceNotFoundException;
 import com.smartlibrary.backend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -150,6 +155,105 @@ class UserServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> userService.resetPassword(999L, new ResetPasswordRequest("NewPass#2026")));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void createStudentWithProvisionalUsnAndMustChangePasswordNormalizesFields() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Test Student One",
+                "student1@example.com",
+                "SyntheticTestPass#2026",
+                UserRole.STUDENT,
+                "  4gh00cs001 ",
+                true,
+                true
+        );
+
+        when(userRepository.existsByEmailIgnoreCase("student1@example.com")).thenReturn(false);
+        when(userRepository.existsByUsnIgnoreCase("4GH00CS001")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(12L);
+            saved.setCreatedAt(Instant.now());
+            saved.setUpdatedAt(Instant.now());
+            return saved;
+        });
+
+        UserResponse response = userService.createUser(request);
+
+        assertEquals("4GH00CS001", response.usn());
+        assertTrue(response.usnProvisional());
+        assertTrue(response.mustChangePassword());
+    }
+
+    @Test
+    void createUserThrowsDuplicateUsnExceptionWhenUsnAlreadyExists() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Test Student Two",
+                "student2@example.com",
+                "SyntheticTestPass#2026",
+                UserRole.STUDENT,
+                "4gh00cs002",
+                false,
+                true
+        );
+
+        when(userRepository.existsByEmailIgnoreCase("student2@example.com")).thenReturn(false);
+        when(userRepository.existsByUsnIgnoreCase("4GH00CS002")).thenReturn(true);
+
+        assertThrows(DuplicateUsnException.class, () -> userService.createUser(request));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void changeOwnPasswordVerifiesCurrentPasswordAndClearsMustChangePasswordFlag() {
+        User student = new User(
+                "Test Student Two",
+                "student2@example.com",
+                passwordEncoder.encode("SyntheticTestPass#2026"),
+                UserRole.STUDENT
+        );
+        student.setId(5L);
+        student.setUsn("4GH00CS002");
+        student.setMustChangePassword(true);
+
+        when(userRepository.findByEmailIgnoreCase("student2@example.com")).thenReturn(Optional.of(student));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AuthProfileResponse profile = userService.changeOwnPassword(
+                "student2@example.com",
+                new ChangePasswordRequest("SyntheticTestPass#2026", "PersonalPass#2026", "PersonalPass#2026")
+        );
+
+        assertFalse(profile.mustChangePassword());
+        assertFalse(student.isMustChangePassword());
+        assertTrue(passwordEncoder.matches("PersonalPass#2026", student.getPassword()));
+    }
+
+    @Test
+    void changeOwnPasswordRejectsWrongCurrentPasswordAndPasswordReuse() {
+        User student = new User(
+                "Test Student Two",
+                "student2@example.com",
+                passwordEncoder.encode("SyntheticTestPass#2026"),
+                UserRole.STUDENT
+        );
+        student.setId(5L);
+        student.setMustChangePassword(true);
+
+        when(userRepository.findByEmailIgnoreCase("student2@example.com")).thenReturn(Optional.of(student));
+
+        assertThrows(InvalidPasswordChangeException.class, () -> userService.changeOwnPassword(
+                "student2@example.com",
+                new ChangePasswordRequest("WrongPass", "PersonalPass#2026", "PersonalPass#2026")
+        ));
+
+        assertThrows(InvalidPasswordChangeException.class, () -> userService.changeOwnPassword(
+                "student2@example.com",
+                new ChangePasswordRequest("SyntheticTestPass#2026", "SyntheticTestPass#2026", "SyntheticTestPass#2026")
+        ));
+
         verify(userRepository, never()).save(any(User.class));
     }
 

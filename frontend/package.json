@@ -7,7 +7,8 @@
     "build": "node scripts/run-next.mjs build",
     "start": "node scripts/run-next.mjs start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/ts-extension-hook.mjs --test tests/auth-helpers.test.ts"
   },
   "dependencies": {
     "lucide-react": "^1.86.0",

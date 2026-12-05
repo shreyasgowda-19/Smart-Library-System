@@ -3,17 +3,27 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import {
   ApiError,
-  booksApi,
+  authApi,
   borrowingsApi,
   createBasicAuthHeader,
-  finesApi,
-  usersApi,
 } from "@/lib/api-client";
-import type { AuthSession, UserRole } from "@/types/library";
+import {
+  getDashboardPathForRole,
+  getPostAuthPath,
+  normalizeLoginIdentifier,
+} from "@/lib/auth-helpers";
+import type { AuthProfileResponse, AuthSession } from "@/types/library";
+
+export { getDashboardPathForRole, getPostAuthPath };
 
 interface AuthContextValue {
   session: AuthSession | null;
-  login: (email: string, password: string, optionalStudentId?: number) => Promise<AuthSession>;
+  login: (identifier: string, password: string, optionalStudentId?: number) => Promise<AuthSession>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => Promise<AuthSession>;
   logout: () => void;
   linkStudentId: (studentId: number) => Promise<void>;
   attachStudentIdentity: (studentId: number, fullName: string) => void;
@@ -21,15 +31,17 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function getDashboardPathForRole(role: UserRole): string {
-  switch (role) {
-    case "ADMIN":
-      return "/admin";
-    case "LIBRARIAN":
-      return "/librarian";
-    case "STUDENT":
-      return "/student";
-  }
+function buildSessionFromProfile(profile: AuthProfileResponse, authHeader: string): AuthSession {
+  return {
+    userId: profile.id,
+    fullName: profile.fullName,
+    email: profile.email,
+    usn: profile.usn,
+    usnProvisional: profile.usnProvisional,
+    mustChangePassword: profile.mustChangePassword,
+    role: profile.role,
+    authHeader,
+  };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -37,81 +49,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
 
   const login = useCallback(
-    async (email: string, password: string, optionalStudentId?: number): Promise<AuthSession> => {
-      const normalizedEmail = email.trim().toLowerCase();
-      const authHeader = createBasicAuthHeader(normalizedEmail, password);
+    async (identifier: string, password: string, optionalStudentId?: number): Promise<AuthSession> => {
+      const normalizedIdentifier = normalizeLoginIdentifier(identifier);
+      const authHeader = createBasicAuthHeader(normalizedIdentifier, password);
 
-      // Step 1: Verify HTTP Basic credentials against an endpoint accessible to all roles.
-      await booksApi.getAll(authHeader);
+      // Step 1: Verify HTTP Basic credentials (email or USN) and fetch canonical profile.
+      const profile = await authApi.me(authHeader);
 
-      // Step 2: Determine role from existing backend role-protected endpoints.
-      let detectedRole: UserRole = "STUDENT";
-      let userId: number | null = null;
-      let fullName = normalizedEmail;
-
-      try {
-        await finesApi.getSummary(authHeader);
-        detectedRole = "ADMIN";
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 403) {
-          try {
-            const users = await usersApi.getAll(authHeader);
-            detectedRole = "LIBRARIAN";
-            const matched = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-            if (matched) {
-              userId = matched.id;
-              fullName = matched.fullName;
-            }
-          } catch (userErr) {
-            if (userErr instanceof ApiError && userErr.status === 403) {
-              detectedRole = "STUDENT";
-            } else {
-              throw userErr;
-            }
-          }
-        } else {
-          throw err;
-        }
+      if (
+        profile.role === "STUDENT" &&
+        optionalStudentId !== undefined &&
+        optionalStudentId !== profile.id
+      ) {
+        throw new ApiError(
+          403,
+          "The provided Student ID does not belong to this student account."
+        );
       }
 
-      if (detectedRole === "ADMIN") {
-        const users = await usersApi.getAll(authHeader);
-        const matched = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-        if (matched) {
-          userId = matched.id;
-          fullName = matched.fullName;
-        }
-      }
-
-      if (detectedRole === "STUDENT" && optionalStudentId !== undefined) {
-        try {
-          const history = await borrowingsApi.getByStudent(authHeader, optionalStudentId);
-          userId = optionalStudentId;
-          if (history.length > 0) {
-            fullName = history[0].studentName;
-          }
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 403) {
-            throw new ApiError(
-              403,
-              "The provided Student ID does not belong to this student account."
-            );
-          }
-          throw err;
-        }
-      }
-
-      const nextSession: AuthSession = {
-        userId,
-        fullName,
-        email: normalizedEmail,
-        role: detectedRole,
-        authHeader,
-      };
+      const nextSession = buildSessionFromProfile(profile, authHeader);
       setSession(nextSession);
       return nextSession;
     },
     []
+  );
+
+  const changePassword = useCallback(
+    async (
+      currentPassword: string,
+      newPassword: string,
+      confirmPassword: string
+    ): Promise<AuthSession> => {
+      if (!session) {
+        throw new Error("You must be signed in.");
+      }
+      const updatedProfile = await authApi.changePassword(session.authHeader, {
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      // Recompute HTTP Basic header using canonical email and the newly set password.
+      const nextAuthHeader = createBasicAuthHeader(updatedProfile.email, newPassword);
+      const updatedSession = buildSessionFromProfile(updatedProfile, nextAuthHeader);
+      setSession(updatedSession);
+      return updatedSession;
+    },
+    [session]
   );
 
   const linkStudentId = useCallback(
@@ -151,11 +134,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       session,
       login,
+      changePassword,
       logout,
       linkStudentId,
       attachStudentIdentity,
     }),
-    [session, login, logout, linkStudentId, attachStudentIdentity]
+    [session, login, changePassword, logout, linkStudentId, attachStudentIdentity]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

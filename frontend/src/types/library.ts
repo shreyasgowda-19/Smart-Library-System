@@ -29,6 +29,9 @@ export interface UserResponse {
   id: number;
   fullName: string;
   email: string;
+  usn?: string | null;
+  usnProvisional?: boolean;
+  mustChangePassword?: boolean;
   role: UserRole;
   createdAt: string;
   updatedAt: string;
@@ -39,6 +42,9 @@ export interface CreateUserRequest {
   email: string;
   password: string;
   role: UserRole;
+  usn?: string | null;
+  usnProvisional?: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface ResetPasswordRequest {
@@ -170,10 +176,29 @@ export interface NotificationRunResponse {
   skippedCount: number;
 }
 
+export interface AuthProfileResponse {
+  id: number;
+  fullName: string;
+  email: string;
+  usn: string | null;
+  usnProvisional: boolean;
+  role: UserRole;
+  mustChangePassword: boolean;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
 export interface AuthSession {
   userId: number | null;
   fullName: string;
   email: string;
+  usn: string | null;
+  usnProvisional: boolean;
+  mustChangePassword: boolean;
   role: UserRole;
   authHeader: string;
 }
