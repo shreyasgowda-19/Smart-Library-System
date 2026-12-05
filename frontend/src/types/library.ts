@@ -6,6 +6,10 @@ export type ReservationStatus = "PENDING" | "FULFILLED" | "CANCELLED" | "EXPIRED
 
 export type FinePaymentStatus = "NONE" | "UNPAID" | "PAID";
 
+export type PaymentProvider = "RAZORPAY" | "OFFLINE_CASH";
+
+export type PaymentTransactionStatus = "CREATED" | "CAPTURED" | "FAILED" | "CANCELLED";
+
 export interface ApiErrorResponse {
   timestamp: string;
   status: number;
@@ -172,4 +176,48 @@ export interface AuthSession {
   email: string;
   role: UserRole;
   authHeader: string;
+}
+
+export interface CreateRazorpayOrderRequest {
+  borrowingId: number;
+}
+
+export interface RazorpayOrderResponse {
+  transactionId: number;
+  borrowingId: number;
+  razorpayOrderId: string;
+  keyId: string;
+  amountPaise: number;
+  amountInr: number;
+  currency: string;
+  studentName: string;
+  studentEmail: string;
+  bookTitle: string;
+  status: PaymentTransactionStatus;
+}
+
+export interface VerifyRazorpayPaymentRequest {
+  borrowingId: number;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export interface PaymentTransactionResponse {
+  id: number;
+  borrowingId: number;
+  studentId: number;
+  studentName: string;
+  bookTitle: string;
+  provider: PaymentProvider;
+  razorpayOrderId: string | null;
+  razorpayPaymentId: string | null;
+  amountPaise: number;
+  amountInr: number;
+  currency: string;
+  paymentMethod: string | null;
+  status: PaymentTransactionStatus;
+  failureReason: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
 }

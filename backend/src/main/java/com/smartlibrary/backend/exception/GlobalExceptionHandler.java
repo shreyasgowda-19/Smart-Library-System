@@ -70,13 +70,46 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             InvalidBookOperationException.class,
             InvalidBorrowingOperationException.class,
-            InvalidReservationOperationException.class
+            InvalidReservationOperationException.class,
+            InvalidPaymentVerificationException.class
     })
     public ResponseEntity<ApiErrorResponse> handleInvalidBookOperation(
             RuntimeException ex,
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.BAD_REQUEST, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(PayloadTooLargeException.class)
+    public ResponseEntity<ApiErrorResponse> handlePayloadTooLargeException(
+            PayloadTooLargeException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.CONTENT_TOO_LARGE, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(InvalidWebhookSignatureException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidWebhookSignatureException(
+            InvalidWebhookSignatureException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(PaymentConfigurationException.class)
+    public ResponseEntity<ApiErrorResponse> handlePaymentConfigurationException(
+            PaymentConfigurationException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ResponseEntity<ApiErrorResponse> handlePaymentGatewayException(
+            PaymentGatewayException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.BAD_GATEWAY, ex.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler({

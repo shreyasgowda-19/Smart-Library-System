@@ -3,6 +3,7 @@ import type {
   BookResponse,
   BorrowingResponse,
   CreateBookRequest,
+  CreateRazorpayOrderRequest,
   CreateReservationRequest,
   CreateUserRequest,
   FineResponse,
@@ -12,11 +13,14 @@ import type {
   IssueBookRequest,
   MessageResponse,
   NotificationRunResponse,
+  PaymentTransactionResponse,
+  RazorpayOrderResponse,
   ReservationResponse,
   ResetPasswordRequest,
   UpdateBookRequest,
   UserResponse,
   UserRole,
+  VerifyRazorpayPaymentRequest,
 } from "@/types/library";
 
 export const API_BASE_URL =
@@ -254,6 +258,21 @@ export const finesApi = {
     apiRequest<FineResponse>(`/api/fines/${borrowingId}/pay`, {
       method: "PUT",
       authHeader,
+    }),
+};
+
+export const paymentsApi = {
+  createRazorpayOrder: (authHeader: string, payload: CreateRazorpayOrderRequest) =>
+    apiRequest<RazorpayOrderResponse>("/api/payments/razorpay/order", {
+      method: "POST",
+      authHeader,
+      body: payload,
+    }),
+  verifyRazorpayPayment: (authHeader: string, payload: VerifyRazorpayPaymentRequest) =>
+    apiRequest<PaymentTransactionResponse>("/api/payments/razorpay/verify", {
+      method: "POST",
+      authHeader,
+      body: payload,
     }),
 };
 

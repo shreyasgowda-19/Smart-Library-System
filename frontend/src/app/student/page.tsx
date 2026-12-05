@@ -16,6 +16,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { BookCatalogPanel } from "@/components/panels/BookCatalogPanel";
+import { StudentFinesPanel } from "@/components/panels/StudentFinesPanel";
 import { useAuth } from "@/context/AuthContext";
 import {
   booksApi,
@@ -489,78 +490,13 @@ function StudentDashboardContent() {
       )}
 
       {activeTab === "fines" && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3.5">Borrowing</th>
-                  <th className="px-4 py-3.5">Book</th>
-                  <th className="px-4 py-3.5">Due / Returned</th>
-                  <th className="px-4 py-3.5">Overdue Days</th>
-                  <th className="px-4 py-3.5">Fine Amount</th>
-                  <th className="px-4 py-3.5">Payment Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {studentId === null ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      Link your Student ID above to view your fine records.
-                    </td>
-                  </tr>
-                ) : fines.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      You have no overdue fines.
-                    </td>
-                  </tr>
-                ) : (
-                  fines.map((fine) => (
-                    <tr key={fine.borrowingId} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono text-xs text-slate-500">
-                        #{fine.borrowingId}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{fine.bookTitle}</p>
-                        <p className="font-mono text-xs text-slate-500">{fine.bookIsbn}</p>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        <p>Due: {formatDate(fine.dueDate)}</p>
-                        {fine.returnDate ? (
-                          <p>Ret: {formatDate(fine.returnDate)}</p>
-                        ) : fine.returnRequestDate ? (
-                          <p className="font-medium text-indigo-700">
-                            Req: {formatDate(fine.returnRequestDate)}
-                          </p>
-                        ) : (
-                          <p>Ret: —</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-700">{fine.overdueDays}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">
-                        {formatCurrencyInr(fine.fineAmount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          variant={
-                            fine.paymentStatus === "PAID"
-                              ? "success"
-                              : fine.paymentStatus === "UNPAID"
-                                ? "danger"
-                                : "neutral"
-                          }
-                        >
-                          {fine.paymentStatus}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <StudentFinesPanel
+          authHeader={authHeader}
+          studentId={studentId}
+          fines={fines}
+          onDataChanged={loadData}
+          onGoToBorrowings={() => setActiveTab("borrowings")}
+        />
       )}
     </DashboardShell>
   );
