@@ -1,0 +1,12 @@
+target/
+BOOT-INF/
+scripts/
+.env
+.env.*
+*.log
+startup-error.txt
+.idea/
+.vscode/
+*.iml
+.git/
+.gitignore
